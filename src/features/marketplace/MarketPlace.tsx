@@ -1,5 +1,4 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { baseListings } from '../../data/listings';
 import {
   Search,
   SlidersHorizontal,
@@ -14,8 +13,11 @@ import {
 } from 'lucide-react';
 import LoadingSpinner from '../../shared/components/loading-spinner';
 import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import Navbar from '../../shared/components/nav';
 import Footer from '../../shared/components/Footer';
+import type { Listing } from './types';
+import { getMarketplaceListings, getApiErrorMessage } from '../../lib/api';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type SortOption = 'default' | 'price-asc' | 'price-desc' | 'name-asc';
@@ -175,7 +177,7 @@ function Sidebar({
 }
 
 // ─── Device Card (Grid) ───────────────────────────────────────────────────────
-function DeviceCard({ device }: { device: (typeof baseListings)[0] }) {
+function DeviceCard({ device }: { device: Listing }) {
   const monthlyPrice = Math.ceil(device.current_price / 12);
   const discountPct  = Math.round(
     ((device.original_price - device.current_price) / device.original_price) * 100,
@@ -235,7 +237,7 @@ function DeviceCard({ device }: { device: (typeof baseListings)[0] }) {
 }
 
 // ─── Device Row (List View) ───────────────────────────────────────────────────
-function DeviceRow({ device }: { device: (typeof baseListings)[0] }) {
+function DeviceRow({ device }: { device: Listing }) {
   const monthlyPrice = Math.ceil(device.current_price / 12);
   const discountPct  = Math.round(
     ((device.original_price - device.current_price) / device.original_price) * 100,
@@ -337,9 +339,12 @@ function FilterToggleButton({
 
 // ─── Marketplace ──────────────────────────────────────────────────────────────
 export default function Marketplace() {
+  const [searchParams] = useSearchParams();
   const [isLoading, setIsLoading]           = useState(true);
-  const [searchQuery, setSearchQuery]       = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
+  const [error, setError]                   = useState('');
+  const [listings, setListings]             = useState<Listing[]>([]);
+  const [searchQuery, setSearchQuery]       = useState(searchParams.get('search') ?? '');
+  const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') ?? 'All');
   const [pricePresetIndex, setPricePresetIndex] = useState(0);
   const [sortBy, setSortBy]                 = useState<SortOption>('default');
   const [viewMode, setViewMode]             = useState<ViewMode>('grid');
@@ -347,10 +352,25 @@ export default function Marketplace() {
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
 
-  // Loading sim
   useEffect(() => {
-    const t = setTimeout(() => setIsLoading(false), 1500);
-    return () => clearTimeout(t);
+    let alive = true;
+    setIsLoading(true);
+    setError('');
+
+    getMarketplaceListings()
+      .then((items) => {
+        if (alive) setListings(items);
+      })
+      .catch((err) => {
+        if (alive) setError(getApiErrorMessage(err, 'Could not load marketplace devices.'));
+      })
+      .finally(() => {
+        if (alive) setIsLoading(false);
+      });
+
+    return () => {
+      alive = false;
+    };
   }, []);
 
   // Close sort dropdown on outside click
@@ -365,8 +385,8 @@ export default function Marketplace() {
   }, []);
 
   const categories = useMemo(
-    () => ['All', ...new Set(baseListings.map((d) => d.category))],
-    [],
+    () => ['All', ...new Set(listings.map((d) => d.category))],
+    [listings],
   );
 
   const activeFilterCount = useMemo(() => {
@@ -378,7 +398,7 @@ export default function Marketplace() {
 
   const filteredListings = useMemo(() => {
     const { min, max } = PRICE_PRESETS[pricePresetIndex];
-    let results = baseListings.filter((d) => {
+    let results = listings.filter((d) => {
       const matchSearch   = d.title.toLowerCase().includes(searchQuery.toLowerCase()) || d.category.toLowerCase().includes(searchQuery.toLowerCase());
       const matchCategory = selectedCategory === 'All' || d.category === selectedCategory;
       const matchPrice    = d.current_price >= min && d.current_price <= max;
@@ -388,7 +408,7 @@ export default function Marketplace() {
     if (sortBy === 'price-desc') results = [...results].sort((a, b) => b.current_price - a.current_price);
     if (sortBy === 'name-asc')   results = [...results].sort((a, b) => a.title.localeCompare(b.title));
     return results;
-  }, [searchQuery, selectedCategory, pricePresetIndex, sortBy]);
+  }, [searchQuery, selectedCategory, pricePresetIndex, sortBy, listings]);
 
   function handleReset() {
     setSearchQuery('');
@@ -397,7 +417,7 @@ export default function Marketplace() {
     setSortBy('default');
   }
 
-  if (isLoading) return <LoadingSpinner message='Fetching the best device deals...' />;
+  if (isLoading) return <LoadingSpinner message='Fetching devices from the database...' />;
 
   return (
     <>
@@ -537,11 +557,15 @@ export default function Marketplace() {
         </p>
 
         {/* Empty state */}
-        {filteredListings.length === 0 && (
+        {(error || filteredListings.length === 0) && (
           <div className='text-center py-16 bg-gray-50 rounded-2xl border border-dashed border-gray-200'>
             <SlidersHorizontal className='w-10 h-10 text-gray-300 mx-auto mb-3' />
-            <p className='text-gray-600 font-semibold text-base'>No devices match your filters.</p>
-            <p className='text-gray-400 text-sm mt-1 mb-4'>Try adjusting your search or clearing filters.</p>
+            <p className='text-gray-600 font-semibold text-base'>
+              {error || 'No devices match your filters.'}
+            </p>
+            <p className='text-gray-400 text-sm mt-1 mb-4'>
+              {error ? 'Check that the backend is running, then refresh.' : 'Try adjusting your search or clearing filters.'}
+            </p>
             <button
               onClick={handleReset}
               className='text-sm text-white bg-[#127058] hover:bg-[#0e5845] font-bold px-5 py-2 rounded-xl transition-colors'

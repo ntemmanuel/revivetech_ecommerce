@@ -10,10 +10,10 @@ import {
 import Navbar from '../shared/components/nav'
 import Footer from '../shared/components/Footer'
 import { useAuth } from '../context/AuthContext'
-import { baseListings } from '../data/listings'
 import { useCart } from '../context/useCart'
 import { useSupport } from '../context/SupportContext'
 import type { SupportTicket, TicketStatus } from '../context/SupportContext'
+import type { Listing } from '../features/marketplace/types'
 
 // ── Mock data ────────────────────────────────────────────────────────────────
 const MOCK_ORDERS = [
@@ -90,8 +90,6 @@ const TICKET_STATUS_STYLES: Record<TicketStatus, { label: string; cls: string }>
   closed:      { label: 'Closed',      cls: 'bg-gray-100 text-gray-500'   },
 }
 
-const SAVED_IDS = [1, 3, 5, 6]
-
 export default function CustomerProfile() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
@@ -105,8 +103,8 @@ export default function CustomerProfile() {
   const [draftName, setDraftName]         = useState(name)
   const [draftPhone, setDraftPhone]       = useState(phone)
   const [orderFilter, setOrderFilter]     = useState('All')
-  const [savedIds, setSavedIds]           = useState<number[]>(SAVED_IDS)
-  const [addedId, setAddedId]             = useState<number | null>(null)
+  const [savedDevices, setSavedDevices]   = useState<Listing[]>([])
+  const [addedId, setAddedId]             = useState<string | null>(null)
   const [notifications, setNotifications] = useState({ orders: true, installments: true, promotions: false })
   const [pwForm, setPwForm]               = useState({ current: '', next: '', confirm: '' })
   const [pwSaved, setPwSaved]             = useState(false)
@@ -129,7 +127,6 @@ export default function CustomerProfile() {
     ? name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
     : '?'
 
-  const savedDevices = baseListings.filter((l) => savedIds.includes(l.id))
   const filteredOrders = orderFilter === 'All'
     ? MOCK_ORDERS
     : MOCK_ORDERS.filter((o) => o.status === orderFilter)
@@ -148,11 +145,11 @@ export default function CustomerProfile() {
     setEditing(false)
   }
 
-  function removeFromSaved(id: number) {
-    setSavedIds((prev) => prev.filter((i) => i !== id))
+  function removeFromSaved(id: string) {
+    setSavedDevices((prev) => prev.filter((device) => device.id !== id))
   }
 
-  function handleAddToCart(listing: typeof baseListings[0]) {
+  function handleAddToCart(listing: Listing) {
     addToCart(listing)
     setAddedId(listing.id)
     setTimeout(() => setAddedId(null), 2000)
@@ -373,7 +370,7 @@ export default function CustomerProfile() {
                   { label: 'Total Orders',    value: MOCK_ORDERS.length,             icon: ShoppingBag, accent: '#3b82f6', bg: '#eff6ff' },
                   { label: 'Active Plans',    value: MOCK_INSTALLMENTS.length,       icon: CreditCard,  accent: '#127058', bg: '#f0fdf4' },
                   { label: 'Monthly Payment', value: `$${totalMonthly.toFixed(0)}`,  icon: TrendingUp,  accent: '#f59e0b', bg: '#fffbeb' },
-                  { label: 'Saved Devices',   value: savedIds.length,                icon: Heart,       accent: '#ef4444', bg: '#fef2f2' },
+                  { label: 'Saved Devices',   value: savedDevices.length,            icon: Heart,       accent: '#ef4444', bg: '#fef2f2' },
                 ].map(({ label, value, icon: Icon, accent, bg }) => (
                   <div key={label} className='bg-white border border-gray-100 rounded-2xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group cursor-default'>
                     <div className='flex items-start justify-between mb-4'>

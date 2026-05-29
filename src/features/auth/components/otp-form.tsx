@@ -1,10 +1,17 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { api, getApiErrorMessage } from '../../../lib/api';
 
 export default function VerifyOtpForm() {
-  const [otp, setOtp] = useState<string[]>(new Array(6).fill(''));
+  const [searchParams] = useSearchParams();
+  const initialOtp = searchParams.get('otp') ?? '';
+  const [email, setEmail] = useState(searchParams.get('email') ?? '');
+  const [otp, setOtp] = useState<string[]>(initialOtp.length === 6 ? initialOtp.split('') : new Array(6).fill(''));
   const [timer, setTimer] = useState<number>(59);
   const [isVerified, setIsVerified] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   // Countdown timer logic for code resend trigger
@@ -48,12 +55,23 @@ export default function VerifyOtpForm() {
     inputRefs.current[5]?.focus();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const fullCode = otp.join('');
-    if (fullCode.length === 6) {
-      // Add platform verification endpoints here
+    if (fullCode.length === 6 && email.trim()) {
+      setError(null);
+      setIsSubmitting(true);
+      try {
+        await api.post('/api/auth/verify-otp', {
+          email: email.trim(),
+          otpCode: fullCode,
+        });
       setIsVerified(true);
+      } catch (err) {
+        setError(getApiErrorMessage(err, 'Verification failed. Please check your code.'));
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -74,14 +92,14 @@ export default function VerifyOtpForm() {
           <div className='space-y-2'>
             <h1 className='text-2xl font-bold tracking-tight text-gray-900'>Identity Verified</h1>
             <p className='text-sm text-gray-500'>
-              Your code check was successful. Let's configure your new secure credentials.
+              Your account is verified. You can now sign in with your new credentials.
             </p>
           </div>
           <button
-            onClick={() => window.location.href = '/reset-password'}
+            onClick={() => window.location.href = '/login'}
             className='w-full bg-[#127058] hover:bg-[#0e5845] text-white font-semibold py-3 px-4 rounded-xl transition-colors text-sm shadow-sm'
           >
-            Reset Password
+            Go to Sign In
           </button>
         </div>
       </div>
@@ -103,6 +121,21 @@ export default function VerifyOtpForm() {
         </div>
 
         <form onSubmit={handleSubmit} className='space-y-6'>
+          <div className='space-y-1.5'>
+            <label className='text-sm font-semibold text-gray-700 block'>Email address</label>
+            <input
+              type='email'
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className='w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-[#127058] focus:bg-white focus:ring-2 focus:ring-[#127058]/10 transition-all'
+              required
+            />
+          </div>
+          {error && (
+            <div className='p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-600 font-medium'>
+              {error}
+            </div>
+          )}
           
           {/* Box Fields Row Grid */}
           <div className='flex justify-between items-center gap-2' onPaste={handlePaste}>
@@ -145,10 +178,10 @@ export default function VerifyOtpForm() {
           {/* Submission CTA using brand green */}
           <button
             type='submit'
-            disabled={otp.some(val => val === '')}
+            disabled={otp.some(val => val === '') || !email.trim() || isSubmitting}
             className='w-full bg-[#127058] hover:bg-[#0e5845] disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl transition-colors text-sm shadow-sm'
           >
-            Verify Security Code
+            {isSubmitting ? 'Verifying...' : 'Verify Security Code'}
           </button>
         </form>
 

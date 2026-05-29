@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { baseListings } from '../../../data/listings';
 import {
   ArrowLeft,
   Shield,
@@ -11,6 +10,9 @@ import {
 } from 'lucide-react';
 import { useCart } from '../../../context/useCart';
 import { Link } from "react-router-dom";
+import LoadingSpinner from '../../../shared/components/loading-spinner';
+import type { Listing } from '../types';
+import { getApiErrorMessage, getMarketplaceListing } from '../../../lib/api';
 
 
 export default function DeviceDetailsPage() {
@@ -18,10 +20,42 @@ export default function DeviceDetailsPage() {
   const { addToCart } = useCart();
 
   const [financingMonths, setFinancingMonths] = useState(12);
+  const [device, setDevice] = useState<Listing | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  // 3. Find the matching listing by converting the URL string ID into a number
-  const device =
-    baseListings.find((item) => item.id === Number(id)) || baseListings[0];
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    setIsLoading(true);
+    setError('');
+    getMarketplaceListing(id)
+      .then((item) => {
+        if (alive) setDevice(item);
+      })
+      .catch((err) => {
+        if (alive) setError(getApiErrorMessage(err, 'Device not found.'));
+      })
+      .finally(() => {
+        if (alive) setIsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  if (isLoading) return <LoadingSpinner message='Loading device from database...' />;
+
+  if (!device) {
+    return (
+      <div className='min-h-screen bg-gray-50 flex items-center justify-center p-6 text-center'>
+        <div>
+          <p className='text-gray-700 font-bold mb-4'>{error || 'Device not found.'}</p>
+          <Link to='/marketplace' className='text-[#127058] font-semibold hover:underline'>Back to Marketplace</Link>
+        </div>
+      </div>
+    );
+  }
 
   const monthlyInstallment = (device.current_price / financingMonths).toFixed(
     0,

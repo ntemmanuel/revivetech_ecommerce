@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../context/AuthContext'
-import { useSupport } from '../../../context/SupportContext'
+import { api, getApiErrorMessage } from '../../../lib/api'
 
 const CATEGORIES = [
   'Order & Delivery',
@@ -17,7 +17,6 @@ type WidgetStep = 'idle' | 'form' | 'sent'
 
 export default function SupportChatWidget() {
   const { user } = useAuth()
-  const { createTicket } = useSupport()
   const navigate = useNavigate()
 
   const [open, setOpen] = useState(false)
@@ -27,6 +26,7 @@ export default function SupportChatWidget() {
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [createdId, setCreatedId] = useState('')
+  const [error, setError] = useState('')
 
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -53,18 +53,19 @@ export default function SupportChatWidget() {
     e.preventDefault()
     if (!user || !subject.trim() || !message.trim()) return
     setSubmitting(true)
-    await new Promise((r) => setTimeout(r, 700))
-    const ticket = createTicket({
-      customerId: user.id,
-      customerName: user.name,
-      customerEmail: user.email,
-      subject: subject.trim(),
-      category,
-      firstMessage: message.trim(),
-    })
-    setCreatedId(ticket.id)
-    setStep('sent')
-    setSubmitting(false)
+    setError('')
+    try {
+      const { data } = await api.post<{ sessionId: string }>('/api/ai/support-chat', {
+        sessionId: `${user.id}-${Date.now()}`,
+        message: `[${category}] ${subject.trim()}: ${message.trim()}`,
+      })
+      setCreatedId(data.sessionId)
+      setStep('sent')
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Support request failed. Please try again.'))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -195,6 +196,11 @@ export default function SupportChatWidget() {
                       ))}
                     </select>
                   </div>
+                  {error && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+                      {error}
+                    </div>
+                  )}
 
                   <div className="flex flex-col gap-1">
                     <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Subject</label>
@@ -261,7 +267,7 @@ export default function SupportChatWidget() {
                     <p className="text-sm text-gray-500 mt-1 leading-relaxed">
                       Our support team will respond shortly.
                     </p>
-                    <p className="text-xs text-[#025c50] font-semibold mt-2">Ticket ID: {createdId}</p>
+                    <p className="text-xs text-[#025c50] font-semibold mt-2">Session ID: {createdId}</p>
                   </div>
                   <button
                     type="button"

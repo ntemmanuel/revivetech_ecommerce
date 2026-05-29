@@ -7,7 +7,7 @@ export type Category =
   | 'Gaming'
   | 'All';
 
-export type Condition = 'Excellent' | 'Good' | 'Fair';
+export type Condition = 'New' | 'Excellent' | 'Good' | 'Fair' | 'Poor' | string;
 
 export interface Spec {
   label: string;
@@ -15,7 +15,8 @@ export interface Spec {
 }
 
 export interface Listing {
-  id: number;
+  id: string;
+  deviceId?: string;
   title: string;
   current_price: number;
   original_price: number;

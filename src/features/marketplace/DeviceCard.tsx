@@ -1,10 +1,25 @@
-import { baseListings } from "../../data/listings";
+import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react"; 
-import { Link } from "react-router-dom"; // 1. Import Link from React Router
+import { Link } from "react-router-dom";
+import type { Listing } from "./types";
+import { getMarketplaceListings } from "../../lib/api";
 
 export default function DeviceCard() {
-  // Take only the first 4 items from your listings data array
-  const trendingListings = baseListings.slice(0, 4);
+  const [trendingListings, setTrendingListings] = useState<Listing[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    getMarketplaceListings()
+      .then((items) => {
+        if (alive) setTrendingListings(items.slice(0, 4));
+      })
+      .catch(() => {
+        if (alive) setTrendingListings([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
@@ -19,7 +34,6 @@ export default function DeviceCard() {
           </p>
         </div>
 
-        {/* 2. Swapped HTML <a> with <Link to="..."> for instant page changes */}
         <Link 
           to="/marketplace" 
           className="inline-flex items-center gap-1.5 text-sm font-bold text-[#127058] hover:text-[#0e5845] transition-colors group"
@@ -29,7 +43,11 @@ export default function DeviceCard() {
         </Link>
       </div>
 
-      {/* Grid displays only the limited 4 items */}
+      {trendingListings.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 p-10 text-center">
+          <p className="text-sm font-semibold text-gray-500">No database listings are active yet.</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
         {trendingListings.map((device) => (
           <div 
@@ -69,7 +87,6 @@ export default function DeviceCard() {
                 </span>
               </div>
 
-              {/* 3. Converted <button> into a dynamic <Link> targeting the item's precise URL route */}
               <Link 
                 to={`/marketplace/${device.id}`}
                 className="w-full bg-[#127058] hover:bg-[#0e5845] text-white font-semibold py-2.5 px-4 rounded-xl transition-colors text-sm shadow-sm text-center block"
@@ -80,6 +97,7 @@ export default function DeviceCard() {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }
