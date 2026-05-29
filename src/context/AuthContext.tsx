@@ -1,129 +1,96 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import { api, getApiErrorMessage, type ApiRole, type ApiUser } from '../lib/api';
 
-// ── Mock credential table ──────────────────────────────────────────────────
-// These are used for frontend testing only until the real backend is wired in.
-export type UserRole = 'customer' | 'admin' | 'finance' | 'technician' | 'agent'
+export type UserRole = 'customer' | 'admin' | 'finance' | 'technician' | 'agent';
 
-interface MockUser {
-  id: string
-  name: string
-  email: string
-  password: string
-  role: UserRole
-  redirectTo: string
-}
-
-const MOCK_USERS: MockUser[] = [
-  {
-    id: 'USR-0001',
-    name: 'Alex Kamana',
-    email: 'user@demo.com',
-    password: 'User@1234',
-    role: 'customer',
-    redirectTo: '/',
-  },
-  {
-    id: 'USR-0002',
-    name: 'Liam Chen',
-    email: 'admin@demo.com',
-    password: 'Admin@1234',
-    role: 'admin',
-    redirectTo: '/admin',
-  },
-  {
-    id: 'USR-0003',
-    name: 'Amara Diallo',
-    email: 'finance@demo.com',
-    password: 'Finance@1234',
-    role: 'finance',
-    redirectTo: '/finance',
-  },
-  {
-    id: 'USR-0004',
-    name: 'Marcus Johnson',
-    email: 'tech@demo.com',
-    password: 'Tech@1234',
-    role: 'technician',
-    redirectTo: '/technician',
-  },
-  {
-    id: 'USR-0005',
-    name: 'Sarah Mitchell',
-    email: 'agent@demo.com',
-    password: 'Agent@1234',
-    role: 'agent',
-    redirectTo: '/agent',
-  },
-]
-
-// ── Types ──────────────────────────────────────────────────────────────────
 export interface AuthUser {
-  id: string
-  name: string
-  email: string
-  role: UserRole
-  redirectTo: string
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  redirectTo: string;
 }
 
 interface AuthContextValue {
-  user: AuthUser | null
-  login: (email: string, password: string) => Promise<AuthUser>
-  logout: () => void
+  user: AuthUser | null;
+  token: string | null;
+  login: (email: string, password: string) => Promise<AuthUser>;
+  logout: () => void;
 }
 
-// ── Context ────────────────────────────────────────────────────────────────
-const AuthContext = createContext<AuthContextValue | null>(null)
+const ROLE_MAP: Record<ApiRole, UserRole> = {
+  CUSTOMER: 'customer',
+  ADMIN: 'admin',
+  TECHNICIAN: 'technician',
+  FINANCE_OFFICER: 'finance',
+  SUPPORT_AGENT: 'agent',
+};
+
+const REDIRECTS: Record<UserRole, string> = {
+  customer: '/',
+  admin: '/admin',
+  technician: '/technician',
+  finance: '/finance',
+  agent: '/agent',
+};
+
+function mapUser(user: ApiUser): AuthUser {
+  const role = ROLE_MAP[user.role] ?? 'customer';
+  return {
+    id: user.id,
+    name: `${user.firstName} ${user.lastName}`.trim(),
+    email: user.email,
+    role,
+    redirectTo: REDIRECTS[role],
+  };
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
-      const stored = sessionStorage.getItem('auth_user')
-      return stored ? JSON.parse(stored) : null
+      const stored = sessionStorage.getItem('auth_user');
+      return stored ? JSON.parse(stored) : null;
     } catch {
-      return null
+      return null;
     }
-  })
+  });
+  const [token, setToken] = useState<string | null>(() => sessionStorage.getItem('auth_token'));
 
   async function login(email: string, password: string): Promise<AuthUser> {
-    // Simulate network latency
-    await new Promise((r) => setTimeout(r, 800))
-
-    const match = MOCK_USERS.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase() && u.password === password
-    )
-
-    if (!match) throw new Error('Invalid email or password.')
-
-    const authUser: AuthUser = {
-      id: match.id,
-      name: match.name,
-      email: match.email,
-      role: match.role,
-      redirectTo: match.redirectTo,
+    try {
+      const { data } = await api.post<{ token: string; user: ApiUser }>('/api/auth/login', {
+        email,
+        password,
+      });
+      const authUser = mapUser(data.user);
+      sessionStorage.setItem('auth_user', JSON.stringify(authUser));
+      sessionStorage.setItem('auth_token', data.token);
+      setUser(authUser);
+      setToken(data.token);
+      return authUser;
+    } catch (error) {
+      throw new Error(getApiErrorMessage(error, 'Invalid email or password.'));
     }
-
-    sessionStorage.setItem('auth_user', JSON.stringify(authUser))
-    setUser(authUser)
-    return authUser
   }
 
   function logout() {
-    sessionStorage.removeItem('auth_user')
-    setUser(null)
+    sessionStorage.removeItem('auth_user');
+    sessionStorage.removeItem('auth_token');
+    setUser(null);
+    setToken(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, token, login, logout }}>
       {children}
     </AuthContext.Provider>
-  )
+  );
 }
 
 export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
-  return ctx
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
 }
-
-// Exported for the login page hint panel
-export { MOCK_USERS }

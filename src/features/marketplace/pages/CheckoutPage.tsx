@@ -2,9 +2,12 @@ import React, { useState } from 'react';
 import { useCart } from '../../../context/useCart';
 import { ShieldCheck, CreditCard, Truck, ArrowLeft, ShoppingBag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { api, getApiErrorMessage } from '../../../lib/api';
+import { useAuth } from '../../../context/AuthContext';
 
 export default function CheckoutPage() {
   const { cart, cartTotal } = useCart();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   // Form Field States
@@ -12,25 +15,35 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'wallet'>('card');
   const [cardInfo, setCardInfo] = useState({ number: '', expiry: '', cvc: '' });
   const [isProcessing, setIsProcessing] = useState(false);
+  const [error, setError] = useState('');
 
   // Financial Breakdown Calculations
   const shippingFee = cartTotal > 500 ? 0 : 15; // Free shipping over $500
   const estimatedTax = Math.round(cartTotal * 0.08); // 8% calculated tax
   const finalTotal = cartTotal + shippingFee + estimatedTax;
 
-  const handlePlaceOrder = (e: React.FormEvent) => {
+  const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
+    if (!user) {
+      navigate('/login', { replace: true });
+      return;
+    }
 
     setIsProcessing(true);
+    setError('');
 
-    // Simulate standard payment gateway validation & API submission delay
-    setTimeout(() => {
+    try {
+      await api.post('/api/marketplace/checkout', {
+        deviceIds: cart.map((item) => item.deviceId ?? item.id),
+      });
       setIsProcessing(false);
-      alert('🎉 Payment Successful! Your order has been placed securely.');
-      // Here you would clear the cart using a context handler and redirect to a success page
+      alert('Order placed successfully. Please complete payment.');
       navigate('/marketplace');
-    }, 2500);
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Checkout failed. Please try again.'));
+      setIsProcessing(false);
+    }
   };
 
   if (cart.length === 0) {
@@ -56,6 +69,11 @@ export default function CheckoutPage() {
         </button>
 
         <h1 className='text-3xl font-black text-gray-950 tracking-tight mb-8'>Secure Checkout</h1>
+        {error && (
+          <div className='mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700'>
+            {error}
+          </div>
+        )}
 
         {/* ✅ FIX: form now wraps BOTH columns so the submit button is inside the form */}
         <form onSubmit={handlePlaceOrder} className='grid grid-cols-1 lg:grid-cols-12 gap-8 items-start'>
@@ -108,7 +126,7 @@ export default function CheckoutPage() {
                 </button>
                 <button type='button' onClick={() => setPaymentMethod('wallet')} className={`p-4 border rounded-2xl flex flex-col items-start gap-1 transition-all text-left ${paymentMethod === 'wallet' ? 'border-[#127058] bg-[#127058]/5 ring-2 ring-[#127058]/20' : 'border-gray-100 bg-white hover:bg-gray-50'}`}>
                   <span className='font-bold text-sm text-gray-950'>Digital Wallet</span>
-                  <span className='text-[11px] font-medium text-gray-400'>Simulated Quick Account Pay</span>
+                  <span className='text-[11px] font-medium text-gray-400'>Account balance payment</span>
                 </button>
               </div>
 
@@ -189,7 +207,7 @@ export default function CheckoutPage() {
                   className='w-full bg-[#127058] hover:bg-[#0e5845] text-white font-bold py-4 px-6 rounded-2xl transition-all shadow-sm flex items-center justify-center gap-2.5 text-base disabled:opacity-50 disabled:cursor-not-allowed'
                 >
                   {isProcessing ? (
-                    <span className='animate-pulse'>Processing Transaction...</span>
+                    <span className='animate-pulse'>Submitting Order...</span>
                   ) : (
                     <>
                       <ShieldCheck size={20} />

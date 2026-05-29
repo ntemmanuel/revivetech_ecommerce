@@ -6,7 +6,8 @@ export interface Spec {
 }
 
 export interface Device {
-  id: number;
+  id: string;
+  deviceId?: string;
   title: string;
   current_price: number;
   original_price: number;
@@ -28,9 +29,9 @@ export interface ToastState {
 export interface CartContextType {
   cart: CartItem[];
   addToCart: (device: Device) => void;
-  removeFromCart: (id: number) => void;
+  removeFromCart: (id: string) => void;
   // 🟢 New control signatures:
-  updateQuantity: (id: number, delta: number) => void;
+  updateQuantity: (id: string, delta: number) => void;
   cartCount: number;
   cartTotal: number;
   isCartOpen: boolean;

@@ -10,6 +10,7 @@ import {
   Phone,
   CircleCheckBig,
 } from 'lucide-react';
+import { api, getApiErrorMessage } from '../../../lib/api';
 
 export default function RegisterForm() {
   // Input fields state
@@ -23,6 +24,7 @@ export default function RegisterForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
 
   // Live validation checks
   const isMinLength = password.length >= 8;
@@ -44,22 +46,19 @@ export default function RegisterForm() {
     setIsLoading(true);
 
     try {
-      // Mock API call payload
-      const payload = {
-        name: fullName,
-        email: email,
-        phone: phone,
-        password: password,
-      };
-
-      console.log('Sending registration payload:', payload);
-
-      // Simulate network latency (replace with your actual API endpoint fetch request)
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
+      const [firstName, ...rest] = fullName.trim().split(/\s+/);
+      const { data } = await api.post<{ otpCode?: string }>('/api/auth/register', {
+        firstName,
+        lastName: rest.join(' ') || firstName,
+        email: email.trim(),
+        phone: phone.trim(),
+        password,
+        role: 'CUSTOMER',
+      });
+      setOtpCode(data.otpCode ?? '');
       setSuccess(true);
-    } catch {
-      setError('Something went wrong. Please try again.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -80,11 +79,16 @@ export default function RegisterForm() {
             We sent a verification code to{' '}
             <span className='font-semibold text-gray-700'>{email}</span>.
           </p>
+          {otpCode && (
+            <div className='rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800'>
+              Test OTP: <span className='font-black tracking-widest'>{otpCode}</span>
+            </div>
+          )}
           <a
-            href='/login'
+            href={`/VerifyOtpForm?email=${encodeURIComponent(email)}${otpCode ? `&otp=${otpCode}` : ''}`}
             className='inline-flex w-full items-center justify-center bg-[#127058] hover:bg-[#0e5845] text-white font-semibold py-3 px-4 rounded-xl transition-colors text-sm'
           >
-            Go to Sign In
+            Verify Account
           </a>
         </div>
       </div>

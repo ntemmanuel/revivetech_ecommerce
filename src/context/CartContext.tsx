@@ -44,12 +44,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     triggerToast(`"${device.title}" added to cart!`);
   };
 
-  const removeFromCart = (id: number) => {
+  const removeFromCart = (id: string) => {
     setCart((prevCart) => prevCart.filter((item) => item.id !== id));
   };
 
   // ➕/➖ Adjust quantities with a safety limit stopping subtraction below 1 item
-  const updateQuantity = (id: number, delta: number) => {
+  const updateQuantity = (id: string, delta: number) => {
     setCart((prevCart) =>
       prevCart.map((item) => {
         if (item.id === id) {
@@ -80,4 +80,3 @@ export function CartProvider({ children }: { children: ReactNode }) {
     </CartContext.Provider>
   );
 }
-

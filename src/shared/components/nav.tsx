@@ -21,8 +21,9 @@ import {
 import { useCart } from '../../context/useCart';
 import CartSidebar from './CartSidebar';
 import { Link, useNavigate } from 'react-router-dom';
-import { baseListings } from '../../data/listings';
 import { useAuth } from '../../context/AuthContext';
+import type { Listing } from '../../features/marketplace/types';
+import { getMarketplaceListings } from '../../lib/api';
 
 const ROLE_LABELS: Record<string, string> = {
   admin:      'Admin',
@@ -59,6 +60,7 @@ export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [searchListings, setSearchListings] = useState<Listing[]>([]);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const { cartCount, setIsCartOpen } = useCart();
   const { user, logout } = useAuth();
@@ -79,10 +81,16 @@ export default function Navbar() {
     navigate('/login', { replace: true });
   }
 
-  // Live search results filtered from listings
+  useEffect(() => {
+    if (!isSearchFocused || searchListings.length > 0) return;
+    getMarketplaceListings()
+      .then(setSearchListings)
+      .catch(() => setSearchListings([]));
+  }, [isSearchFocused, searchListings.length]);
+
   const searchResults =
     searchQuery.trim().length > 1
-      ? baseListings
+      ? searchListings
           .filter(
             (d) =>
               d.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -123,7 +131,7 @@ export default function Navbar() {
     }
   }
 
-  function handleResultClick(id: number) {
+  function handleResultClick(id: string) {
     setIsSearchFocused(false);
     setSearchQuery('');
     navigate(`/marketplace/${id}`);
